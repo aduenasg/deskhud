@@ -1,0 +1,94 @@
+import Foundation
+
+// Claude plan limits (5-hour session and week), exactly as Claude Code passes them to its status line.
+// The status line hook (~/.claude/deskhud-statusline.sh, set up by the installer) saves them to
+// ~/Library/Application Support/DeskHUD/claude-limits.json on every update.
+// So they only refresh while Claude Code is running.
+
+struct PlanLimit: Equatable {
+    let usedPercent: Double      // 0…100
+    let resetsAt: Date?
+
+    /// What is left, in %. If the window has already reset, everything is left.
+    func remaining(at now: Date) -> Double {
+        if let r = resetsAt, r <= now { return 100 }
+        return max(0, min(100, 100 - usedPercent))
+    }
+}
+
+struct ClaudeLimits: Equatable {
+    var session: PlanLimit?      // 5-hour window
+    var week: PlanLimit?         // 7-day window
+    var savedAt: Date?
+
+    static var file: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/DeskHUD/claude-limits.json")
+    }
+
+    static func load() -> ClaudeLimits? {
+        guard let data = try? Data(contentsOf: file),
+              let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let rl = root["rate_limits"] as? [String: Any] else { return nil }
+
+        func date(_ v: Any?) -> Date? {
+            if let n = v as? NSNumber { return Date(timeIntervalSince1970: n.doubleValue) }
+            if let s = v as? String {
+                if let n = Double(s) { return Date(timeIntervalSince1970: n) }
+                return ISO8601DateFormatter().date(from: s)
+            }
+            return nil
+        }
+        func limit(_ key: String) -> PlanLimit? {
+            guard let o = rl[key] as? [String: Any], let used = (o["used_percentage"] as? NSNumber)?.doubleValue else { return nil }
+            return PlanLimit(usedPercent: used, resetsAt: date(o["resets_at"]))
+        }
+        return ClaudeLimits(session: limit("five_hour"), week: limit("seven_day"), savedAt: date(root["saved_at"]))
+    }
+}
+
+@MainActor
+final class ClaudeLimitsStore: ObservableObject {
+    @Published var limits: ClaudeLimits?
+    @Published var now = Date()
+    private var timer: Timer?
+
+    func start() {
+        refresh()
+        let t = Timer(timeInterval: 20, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refresh() }
+        }
+        t.tolerance = 5
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    func refresh() {
+        limits = ClaudeLimits.load()
+        now = Date()
+    }
+}
+
+// MARK: - Formato
+
+/// "in 38 min", "in 2 h 10 min", "Thursday at 14:00"
+func fmtUntil(_ d: Date, from now: Date) -> String {
+    let s = Int(d.timeIntervalSince(now))
+    if s <= 0 { return "ya" }
+    if s < 3600 { return L("in", "en") + " \(max(1, s / 60)) min" }
+    if s < 24 * 3600 { return L("in", "en") + " \(s / 3600) h \(String(format: "%02d", (s % 3600) / 60)) min" }
+    let f = DateFormatter()
+    f.locale = Config.locale
+    f.timeZone = TimeZone.current
+    f.dateFormat = L("EEEE 'at' HH:mm", "EEEE 'a las' HH:mm")
+    return L("on ", "el ") + f.string(from: d)
+}
+
+/// "now", "5 min ago", "2 h ago", "3 days ago"
+func fmtAgo(_ d: Date, from now: Date) -> String {
+    let s = Int(now.timeIntervalSince(d))
+    if s < 90 { return L("now", "ahora") }
+    if s < 3600 { return L("\(s / 60) min ago", "hace \(s / 60) min") }
+    if s < 86400 { return L("\(s / 3600) h ago", "hace \(s / 3600) h") }
+    return L("\(s / 86400) days ago", "hace \(s / 86400) días")
+}

@@ -1,6 +1,6 @@
 # DeskHUD
 
-![DeskHUD on the desktop](docs/preview.png)
+![DeskHUD on the desktop](docs/preview.jpg)
 
 Retro-futuristic widgets for the macOS desktop. They sit above your wallpaper and below your windows, show on every Space and add no Dock icon. **You choose which ones to install, and whether they speak English or Spanish:**
 

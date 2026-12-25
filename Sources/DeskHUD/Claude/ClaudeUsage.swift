@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 
 // Claude plan limits (5-hour session and week), exactly as Claude Code passes them to its status line.
 // The status line hook (~/.claude/deskhud-statusline.sh, set up by the installer) saves them to
@@ -66,6 +67,56 @@ final class ClaudeLimitsStore: ObservableObject {
     func refresh() {
         limits = ClaudeLimits.load()
         now = Date()
+    }
+
+    // MARK: - Open Claude Code in a folder
+
+    private static let lastFolderKey = "DeskHUD.claude.lastFolder"
+
+    /// Asks for a folder and opens a new terminal window running `claude` in it.
+    func openClaudeInFolder() {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        if let last = UserDefaults.standard.string(forKey: Self.lastFolderKey) {
+            panel.directoryURL = URL(fileURLWithPath: last)
+        }
+        panel.message = L("Where do you want to open Claude Code?", "¿Dónde quieres abrir Claude Code?")
+        panel.prompt = L("Open Claude here", "Abrir Claude aquí")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        UserDefaults.standard.set(url.path, forKey: Self.lastFolderKey)
+        Self.launchClaude(in: url)
+    }
+
+    /// Writes a one-shot .command script and opens it with the default terminal app
+    /// (Terminal, or whatever handles .command files). No Automation permission needed.
+    static func launchClaude(in folder: URL) {
+        func quote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        let script = """
+        #!/bin/zsh -l
+        rm -f -- "$0"
+        export PATH="$HOME/.local/bin:$HOME/.claude/local:/opt/homebrew/bin:/usr/local/bin:$PATH"
+        cd -- \(quote(folder.path)) || exit 1
+        clear
+        if command -v claude >/dev/null 2>&1; then
+          claude
+        else
+          echo "\(L("Claude Code isn't installed (the claude command wasn't found).", "Claude Code no está instalado (no se encontró el comando claude)."))"
+        fi
+        exec /bin/zsh -l
+        """
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("deskhud-claude-\(UUID().uuidString.prefix(8)).command")
+        do {
+            try script.write(to: file, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
+        } catch {
+            NSSound.beep(); return
+        }
+        NSWorkspace.shared.open(file)
     }
 }
 

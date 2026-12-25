@@ -10,6 +10,15 @@ Retro-futuristic widgets for the macOS desktop. They sit above your wallpaper an
 | **My apps** | The projects in any folder you choose, sorted by activity: stack, git branch, uncommitted changes and the last 14 days |
 | **Training** | Your Strava data: the week by day and sport, km per week, the pace of your latest runs and km this year |
 | **Claude** | What's left of your Claude plan (5-hour session and week) and when it resets |
+| **Calendar** | A month with Apple Calendar, TimeTree, Strava and any calendar you add from a link, and the selected day's events |
+| **Weather** | Now, the next hours and the next 5 days for any city (no account) |
+| **Reminders** | Your pending Apple Reminders — overdue and today first; tick them off from the widget |
+| **Focus** | A Pomodoro timer with breaks, and how many blocks and minutes you've focused today |
+| **Clock** | Your local time plus the time in the other cities you add |
+| **Countdown** | The days left to the dates you add: trips, birthdays, deadlines |
+| **Notes** | A quick scratchpad on your desktop that saves itself |
+| **Currency** | Live exchange rates from one base currency (no account) |
+| **Habits** | Tick off your daily habits and keep the streak going |
 
 ## Install
 
@@ -33,22 +42,23 @@ Run the installer again to change widgets or language. Your widget positions and
 
 ### Install without dialogs (scripts, several Macs)
 ```bash
-./install.sh --widgets system,projects,training,claude --language en --projects ~/Code --claude-statusline yes --yes
+./install.sh --widgets system,projects,calendar,weather,focus --language en --projects ~/Code --claude-statusline yes --yes
 ./install.sh --reinstall      # rebuild with the choices you already had
 ./install.sh --help
 ```
-The widgets are `system`, `projects`, `training` and `claude`, and the languages are `en` and `es`. With `--yes`, Claude Code's settings are only touched if you pass `--claude-statusline yes`.
+The widgets are `system`, `projects`, `training`, `claude`, `calendar`, `weather`, `reminders`, `focus`, `clock`, `countdown`, `notes`, `currency` and `habits`, and the languages are `en` and `es`. Pass only the ones you want. With `--yes`, Claude Code's settings are only touched if you pass `--claude-statusline yes`.
 
 ## Uninstall
 ```bash
 "$HOME/Library/Application Support/DeskHUD/uninstall.sh"
 ```
-You can also run `./uninstall.sh` from the source folder. It removes the app, its login item and its settings, and puts Claude Code's status line back as it was. It asks before deleting your Strava connection.
+You can also run `./uninstall.sh` from the source folder. It removes the app, its login item and its settings, and puts Claude Code's status line back as it was. It asks before deleting your Strava and TimeTree connections.
 
 ## Using the widgets
+- **Choose which widgets show:** click the **DeskHUD icon in the menu bar** (top-right of the screen) and tick the widgets you want. They appear and disappear right away, and the choice is remembered. This is also how you bring a widget back after removing it — no need to reinstall.
 - **Move:** drag a widget from anywhere. Its position is remembered.
 - **Resize:** hover a widget and marks appear in its **four corners**. Drag any corner outwards to make it bigger or inwards to make it smaller, from 70 % to 220 %. The opposite corner stays put and the proportions are kept.
-- **Right-click** (or two-finger click): size, opacity, lock position and size, plus each widget's own options.
+- **Right-click** (or two-finger click): size, opacity, lock position and size, **Remove this widget** (takes just that one off the desktop; add it back from the menu-bar icon), plus each widget's own options.
 
 ## Widgets
 
@@ -87,11 +97,67 @@ Claude Code only gives this data to its **status line**. If you allow it, the in
 
 Nothing else is stored or sent. The data updates while you use Claude Code, and the widget shows when it was last read.
 
+### Calendar
+A month view where each source has its own dot, and a list of the selected day's events. Click a day to see it, use ‹ › to change month and **HOY/TODAY** to come back. Click an event to open it (Calendar, TimeTree or Strava).
+
+The chips at the top are the sources. Click one to **connect** it if it isn't yet, or to **show/hide** it:
+- **Apple:** the calendars in the Calendar app (iCloud, Google, Exchange, subscriptions…). macOS asks for Calendar access the first time. Choose which ones show with right-click → *Apple calendars*.
+- **TimeTree:** TimeTree has no public API or calendar feed, so DeskHUD signs in with your TimeTree email and password the same way timetreeapp.com does (unofficial: it may break if TimeTree changes its website). The password is kept in your **Keychain** and only sent to TimeTree; the session goes in `~/Library/Application Support/DeskHUD/timetree.json`. Refreshed every 15 minutes.
+- **Strava:** your activities, using the same connection as the Training widget.
+
+- **Your own calendars:** click **＋** (or right-click → *Add a calendar…*) and paste any iCal / webcal link (`webcal://…` or `https://….ics`). Google Calendar, Outlook, iCloud, sports clubs, schools… usually offer one as *Subscribe*, *Share* or *Export to iCal*. Give it a name and a color; add as many as you want. Right-click its chip to edit or remove it. They refresh every 15 minutes, and the widget grows when the chips need another row.
+
+Right-click → *Disconnect TimeTree* to remove the login.
+
+### Weather
+Now, the next hours and the next 5 days for the city you choose. Shows temperature, how it feels, wind, humidity, and the chance of rain. The day rows have a bar comparing each day's temperature range against the week's.
+
+Click the **search icon** (or right-click → *Change city…*) and type a city. Data comes from [Open-Meteo](https://open-meteo.com) — free, no account or key. Only the chosen city's coordinates are sent. Refreshed every 20 minutes.
+
+### Reminders
+Your pending reminders from the **Reminders app**, with the overdue and today's ones first, each with its list and colour. The first time, click **Allow access** so macOS lets DeskHUD read Reminders.
+
+- **Tick one off:** click its circle — it crosses out and is marked done.
+- **Add one:** click **＋** (no date, today or tomorrow).
+- **Double-click** a reminder, or click *+N more*, to open the Reminders app.
+
+### Focus
+A **Pomodoro** timer: focus blocks with short breaks, and a long break every 4 blocks. It counts the blocks and minutes you've focused today (resets at midnight).
+
+- Click the **ring** (or the play button) to start or pause.
+- Buttons to **restart** the block or **skip** to the next one.
+- Right-click → *Block length* to choose 15, 25, 45 or 50 minutes.
+- When a block ends it plays a sound and shows a notification.
+
+### Clock
+Your local time, big, with the date, plus the time in the other cities you add. Each city shows how many hours it is ahead or behind you, a day/night dot, and a note when it's already *tomorrow* or still *yesterday* there.
+
+Click **＋** (or right-click → *Add a city…*) to add one; right-click a city to remove it. The widget grows with the number of cities.
+
+### Countdown
+The days left to the dates you add — a trip, a birthday, a deadline — sorted by how soon they are, each with its own colour. Past dates show how long ago they were.
+
+Click **＋** to add one (name, date and colour); click a row to edit or remove it.
+
+### Notes
+A quick scratchpad that lives on your desktop and **saves itself** as you type. Click into it and write; the trash button clears it. Nothing leaves your Mac.
+
+### Currency
+Live exchange rates from one base currency. Shows, for example, what **1 EUR** is worth in the currencies you pick.
+
+- **＋** adds a currency; right-click one to remove it; *change* (or right-click → *Change base currency…*) sets the base.
+- Rates come from [Frankfurter](https://www.frankfurter.app) (European Central Bank reference rates) — free, no account or key. Refreshed hourly; the ECB updates them on weekdays.
+
+### Habits
+Tick off your daily habits and keep the streak. Each habit shows a circle to mark today done, the current **streak** 🔥, and an LED for each of the last 10 days.
+
+Click **＋** to add a habit (name and colour); right-click one to edit or remove it. Everything stays on your Mac.
+
 ## License
 [MIT](LICENSE) © 2026 aduenasg
 
 ## Privacy
-Everything stays on your Mac. DeskHUD only goes online to talk to the Strava API, and only if you connect the Training widget.
+Everything stays on your Mac. DeskHUD only goes online for the widgets that need it, and only if you use them: the **Strava** API (Training, and Strava in Calendar), **TimeTree** and the **calendar links** you add (Calendar), **Open-Meteo** for the Weather widget (only the chosen city's coordinates are sent), and **Frankfurter** for the Currency widget (only the currency codes). The Reminders, Focus, Clock, Countdown, Notes and Habits widgets never go online. Nothing identifies you, and nothing is sent to DeskHUD itself.
 
 ## Development
 ```bash
@@ -111,6 +177,15 @@ Sources/DeskHUD/
 ├── Projects/                       project and git scanning
 ├── Strava/                         OAuth (localhost:8723), activities and stats
 ├── Claude/                         plan limits
+├── Calendar/                       Apple Calendar (EventKit), TimeTree, Strava and iCal-link events
+├── Weather/                        forecast from Open-Meteo
+├── Reminders/                      Apple Reminders (EventKit)
+├── Focus/                          Pomodoro timer
+├── Clock/                          local time and world clock
+├── Countdown/                      days left to your dates
+├── Notes/                          desktop scratchpad
+├── Currency/                       exchange rates from Frankfurter
+├── Habits/                         daily habit tracker
 └── Views/                          widgets, Theme (style), ChartKit and SystemHUD (charts)
 ```
 

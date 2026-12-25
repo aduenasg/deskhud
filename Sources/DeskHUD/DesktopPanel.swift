@@ -5,14 +5,23 @@ import SwiftUI
 final class DesktopPanel: NSPanel {
     enum Corner { case topLeft, topRight }
 
-    private let originKey: String
+    /// Saved top-left corner (the corner that stays put when a widget grows or shrinks).
+    private let topLeftKey: String
+    /// Old saved position (bottom-left corner), read once to keep existing positions.
+    private let legacyOriginKey: String
+    /// Restored from the old key: the first height change must keep this bottom edge, not the top.
+    private var legacyBottom: CGFloat?
     private let lockedKey: String
     private let opacityKey: String
     private let corner: Corner
+    /// This widget's token (e.g. "system", "calendar"): used to remove just this widget.
+    private let widgetToken: String
     /// Panels already created (so they aren't placed on top of each other).
     private static var placed: [DesktopPanel] = []
     /// Each widget's own items in the context menu.
     var extraMenuItems: () -> [NSMenuItem] = { [] }
+    /// Called when "Remove this widget" is chosen, so the app can update its state and the menu bar.
+    var onRemove: (() -> Void)?
 
     /// The widget's design size (at scale 1) and the current scale, changed from the corners.
     private(set) var baseSize: NSSize
@@ -31,7 +40,8 @@ final class DesktopPanel: NSPanel {
 
     /// `id` keeps each widget's saved position, opacity and scale apart.
     init<V: View>(id: String, size: NSSize, corner: Corner, content: V) {
-        originKey = "\(id).origin"; lockedKey = "\(id).locked"; opacityKey = "\(id).opacity"; scaleKey = "\(id).scale"
+        topLeftKey = "\(id).topLeft"; legacyOriginKey = "\(id).origin"; lockedKey = "\(id).locked"; opacityKey = "\(id).opacity"; scaleKey = "\(id).scale"
+        widgetToken = id == "DeskHUD" ? "system" : String(id.dropFirst("DeskHUD.".count))
         self.corner = corner
         baseSize = size
         let saved = CGFloat(UserDefaults.standard.double(forKey: scaleKey))
@@ -79,15 +89,33 @@ final class DesktopPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
+    /// Puts the widget back where it was. The top-left corner is saved, not the bottom-left one:
+    /// widgets that grow after starting (My apps fills in once the folder is scanned) start short,
+    /// and anchoring them by the bottom made them slide down a little on every launch.
     private func restoreOrigin(size: NSSize) {
-        if let s = UserDefaults.standard.string(forKey: originKey) {
+        let d = UserDefaults.standard
+        if let s = d.string(forKey: topLeftKey) {
             let p = NSPointFromString(s)
-            // Make sure it is still on some screen
+            // Still on some screen? (checked just inside the corner: the top edge itself isn't "inside")
+            if NSScreen.screens.contains(where: { $0.visibleFrame.contains(NSPoint(x: p.x + 1, y: p.y - 1)) }) {
+                setFrameTopLeftPoint(p); return
+            }
+        } else if let s = d.string(forKey: legacyOriginKey) {
+            // Position saved by an older version (bottom-left corner, at the widget's full height)
+            let p = NSPointFromString(s)
             if NSScreen.screens.contains(where: { $0.visibleFrame.contains(p) }) {
-                setFrameOrigin(p); return
+                setFrameOrigin(p)
+                legacyBottom = p.y
+                saveTopLeft()
+                return
             }
         }
         setFrameOrigin(Self.freeOrigin(size: size, corner: corner))
+        saveTopLeft()
+    }
+
+    private func saveTopLeft() {
+        UserDefaults.standard.set(NSStringFromPoint(NSPoint(x: frame.minX, y: frame.maxY)), forKey: topLeftKey)
     }
 
     /// Rectangles (AppKit coordinates) taken by macOS's own widgets and by other DeskHUD panels.
@@ -138,6 +166,16 @@ final class DesktopPanel: NSPanel {
     /// Changes the design height, keeping the top edge fixed.
     func setContentHeight(_ h: CGFloat) {
         baseSize.height = h
+        if let bottom = legacyBottom {
+            // First change after an old saved position: that position was the bottom edge
+            // at the full height, so keep the bottom this once and the top lands where it was.
+            legacyBottom = nil
+            let newH = (h * scale.value).rounded()
+            setFrame(NSRect(x: frame.minX, y: bottom, width: frame.width, height: newH), display: true)
+            invalidateShadow()
+            saveTopLeft()
+            return
+        }
         applyScale(scale.value)
     }
 
@@ -221,11 +259,12 @@ final class DesktopPanel: NSPanel {
         }
         applyScale(scale.value, save: true, from: grip)
         resizeOverlay?.activeGrip = nil
-        UserDefaults.standard.set(NSStringFromPoint(frame.origin), forKey: originKey)
+        saveTopLeft()
     }
 
     @objc private func didMove() {
-        UserDefaults.standard.set(NSStringFromPoint(frame.origin), forKey: originKey)
+        legacyBottom = nil   // moved by hand: the old position no longer matters
+        saveTopLeft()
     }
 
     // MARK: - Context menu (right click)
@@ -268,6 +307,9 @@ final class DesktopPanel: NSPanel {
         menu.addItem(opacityItem)
 
         menu.addItem(.separator())
+        let remove = NSMenuItem(title: L("Remove this widget", "Quitar este widget"), action: #selector(removeThisWidget), keyEquivalent: "")
+        remove.target = self
+        menu.addItem(remove)
         let quit = NSMenuItem(title: L("Quit DeskHUD (all widgets)", "Salir de DeskHUD (todos los widgets)"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quit)
 
@@ -277,6 +319,33 @@ final class DesktopPanel: NSPanel {
     }
 
     @objc private func toggleLock() { locked.toggle() }
+
+    /// Removes just this widget: it won't come back on the next launch (add it again from the installer).
+    @objc private func removeThisWidget() {
+        let alert = NSAlert()
+        alert.messageText = L("Remove this widget?", "¿Quitar este widget?")
+        alert.informativeText = L("It won't show anymore. You can add it back by running the installer again. Your other widgets stay.",
+                                  "Dejará de mostrarse. Puedes volver a añadirlo ejecutando el instalador otra vez. Los demás widgets se quedan.")
+        alert.addButton(withTitle: L("Remove", "Quitar"))
+        alert.addButton(withTitle: L("Cancel", "Cancelar"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        if let onRemove {
+            onRemove()   // the app updates its state, the menu bar and takes the panel down
+        } else {
+            // Fallback (e.g. no app wiring): update settings and hide ourselves
+            let all = Config.Widget.allCases.map(\.rawValue)
+            var current = UserDefaults.standard.stringArray(forKey: "DeskHUD.widgets") ?? all
+            current.removeAll { $0 == widgetToken }
+            UserDefaults.standard.set(current, forKey: "DeskHUD.widgets")
+            dismiss()
+        }
+    }
+
+    /// Takes the panel off the desktop and stops it holding a spot for layout.
+    func dismiss() {
+        Self.placed.removeAll { $0 === self }
+        orderOut(nil)
+    }
 
     @objc private func setScale(_ sender: NSMenuItem) {
         guard let v = sender.representedObject as? Double else { return }

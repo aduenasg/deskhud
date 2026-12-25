@@ -15,6 +15,14 @@ struct ClaudeView: View {
                         .font(Theme.mono(9)).foregroundStyle(isStale ? Theme.warning : Theme.faint)
                         .help(isStale ? L("Open Claude Code to refresh", "Abre Claude Code para actualizar") : L("Last reading from Claude Code", "Última lectura de Claude Code"))
                 }
+                Button(action: store.openClaudeInFolder) {
+                    Image(systemName: "terminal")
+                        .font(.system(size: 11, weight: .semibold)).foregroundStyle(tint)
+                        .frame(width: 26, height: 26)
+                        .background(Circle().fill(Theme.panel))
+                }
+                .buttonStyle(.plain)
+                .help(L("Open Claude Code in a folder…", "Abrir Claude Code en una carpeta…"))
             }
 
             if let l = store.limits, l.session != nil || l.week != nil {

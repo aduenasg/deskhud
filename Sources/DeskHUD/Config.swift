@@ -3,13 +3,37 @@ import Foundation
 /// Settings chosen by the installer (`install.sh`), stored in `defaults com.deskhud.widget`.
 enum Config {
     enum Widget: String, CaseIterable {
-        case system, projects, training, claude
+        case system, projects, training, claude, calendar, weather, reminders, focus, clock, countdown, notes, currency, habits
+
+        /// Localized name, for the menu-bar chooser.
+        var title: String {
+            switch self {
+            case .system: L("System", "Sistema")
+            case .projects: L("My apps", "Mis apps")
+            case .training: L("Training", "Entrenos")
+            case .claude: "Claude"
+            case .calendar: L("Calendar", "Calendario")
+            case .weather: L("Weather", "Tiempo")
+            case .reminders: L("Reminders", "Recordatorios")
+            case .focus: L("Focus", "Enfoque")
+            case .clock: L("Clock", "Reloj")
+            case .countdown: L("Countdown", "Cuenta atrás")
+            case .notes: L("Notes", "Notas")
+            case .currency: L("Currency", "Divisas")
+            case .habits: L("Habits", "Hábitos")
+            }
+        }
     }
 
     /// Enabled widgets. With nothing saved: all of them.
     static var widgets: Set<Widget> {
         guard let list = UserDefaults.standard.stringArray(forKey: "DeskHUD.widgets") else { return Set(Widget.allCases) }
         return Set(list.compactMap(Widget.init(rawValue:)))
+    }
+
+    /// Saves which widgets are enabled (used by the menu-bar chooser).
+    static func setWidgets(_ set: Set<Widget>) {
+        UserDefaults.standard.set(Widget.allCases.filter(set.contains).map(\.rawValue), forKey: "DeskHUD.widgets")
     }
 
     /// Projects folder for the "My apps" widget: the one chosen in the installer, or ~/Documents.

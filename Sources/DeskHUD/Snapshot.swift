@@ -60,9 +60,99 @@ enum Snapshot {
         s.run.yearKm = 1186; s.run.yearRuns = 140; s.run.yearSeconds = 128 * 3600; s.run.streakWeeks = 45
     }
 
+    /// The newer widgets with made-up data: `SNAPSHOT_SCENE=extra DeskHUD --snapshot out.png`.
+    @MainActor
+    private static func extraScene() -> some View {
+        let weather = WeatherStore()
+        weather.place = WeatherPlace(name: "Madrid", detail: "Madrid, España", latitude: 40.4, longitude: -3.7)
+        weather.phase = .ready
+        weather.updatedAt = Date()
+        weather.now = WeatherNow(temp: 11.6, feelsLike: 9.2, code: 2, isDay: true, wind: 14, humidity: 62)
+        let cal = Calendar.current
+        let h0 = cal.dateInterval(of: .hour, for: Date())!.start
+        let temps: [Double] = [11.6, 12.4, 13.1, 12.8, 11.5, 10.2, 9.1, 8.4]
+        let codes = [2, 2, 3, 61, 61, 3, 1, 0]
+        let rains: [Double] = [0, 5, 20, 65, 55, 20, 5, 0]
+        weather.hours = (0..<8).map { WeatherHour(time: h0.addingTimeInterval(Double($0) * 3600), temp: temps[$0], code: codes[$0], rain: rains[$0], isDay: $0 < 5) }
+        let d0 = cal.startOfDay(for: Date())
+        let dd: [(Int, Double, Double, Double)] = [(2, 6, 14, 10), (61, 7, 12, 70), (3, 5, 11, 30), (0, 3, 13, 0), (71, -1, 6, 60)]
+        weather.days = dd.enumerated().map { i, d in WeatherDay(date: cal.date(byAdding: .day, value: i, to: d0)!, code: d.0, min: d.1, max: d.2, rain: d.3) }
+
+        let reminders = RemindersStore()
+        func rem(_ t: String, _ days: Int?, _ hour: Int? = nil, _ list: String, _ c: Color, _ p: Int = 0) -> ReminderItem {
+            let due = days.map { cal.date(byAdding: .day, value: $0, to: d0)!.addingTimeInterval(Double(hour ?? 0) * 3600) }
+            return ReminderItem(id: t, title: t, due: due, dueHasTime: hour != nil, listName: list, color: c, priority: p)
+        }
+        reminders.loadSample([
+            rem(L("Pay electricity bill", "Pagar la luz"), -1, nil, L("Home", "Casa"), Neon.orange, 1),
+            rem(L("Call the dentist", "Llamar al dentista"), 0, 10, L("Personal", "Personal"), Neon.blue),
+            rem(L("Buy bread and milk", "Comprar pan y leche"), 0, 19, L("Shopping", "Compra"), Neon.green),
+            rem(L("Send the report", "Enviar el informe"), 1, 9, L("Work", "Trabajo"), Neon.pink),
+            rem(L("Book padel court", "Reservar pista de pádel"), 3, nil, L("Personal", "Personal"), Neon.blue),
+            rem(L("Renew ID card", "Renovar el DNI"), nil, nil, L("Personal", "Personal"), Neon.blue),
+        ])
+
+        let focus = FocusStore()
+        focus.loadSample(remaining: 14 * 60 + 32, done: 2, minutes: 50)
+
+        let clock = ClockStore()
+        clock.loadSample(["America/New_York", "Europe/London", "Asia/Tokyo", "Australia/Sydney"])
+
+        let notes = NotesStore()
+        notes.loadSample(L("Shopping:\n- bread, eggs, coffee\n\nCall the plumber on Monday", "Compra:\n- pan, huevos, café\n\nLlamar al fontanero el lunes"))
+
+        let currency = CurrencyStore()
+        currency.loadSample(base: "EUR", rates: ["USD": 1.082, "GBP": 0.847, "JPY": 171.4], date: "2026-12-24")
+
+        let habits = HabitsStore()
+        func hdone(_ offsets: [Int]) -> Set<String> {
+            Set(offsets.map { HabitsStore.key(for: cal.date(byAdding: .day, value: -$0, to: Date())!) })
+        }
+        habits.loadSample([
+            Habit(name: L("Read", "Leer"), color: "cyan", done: hdone([0, 1, 2, 3, 5])),
+            Habit(name: L("Exercise", "Ejercicio"), color: "orange", done: hdone([1, 2, 4, 6])),
+            Habit(name: L("Water 2L", "Beber 2L agua"), color: "green", done: hdone([0, 1, 2, 3, 4, 5, 6, 7])),
+        ])
+
+        let countdown = CountdownStore()
+        countdown.loadSample([
+            CountdownEvent(title: L("Trip to Japan", "Viaje a Japón"), date: cal.date(byAdding: .day, value: 12, to: d0)!, color: "pink"),
+            CountdownEvent(title: L("Mom's birthday", "Cumple de mamá"), date: cal.date(byAdding: .day, value: 1, to: d0)!, color: "cyan"),
+            CountdownEvent(title: L("Project deadline", "Entrega del proyecto"), date: cal.date(byAdding: .day, value: 40, to: d0)!, color: "yellow"),
+        ])
+
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top, spacing: 16) {
+                WeatherView(store: weather)
+                RemindersView(store: reminders)
+                FocusView(store: focus)
+            }
+            HStack(alignment: .top, spacing: 16) {
+                ClockView(store: clock)
+                CountdownView(store: countdown)
+                NotesView(store: notes)
+            }
+            HStack(alignment: .top, spacing: 16) {
+                CurrencyView(store: currency)
+                HabitsView(store: habits)
+            }
+        }
+        .padding(28)
+        .frame(width: 1060, height: 1280, alignment: .topLeading)
+        .background(Color.black)
+    }
+
     @MainActor
     static func run(output: String, wallpaper: String?) {
         isActive = true
+        if ProcessInfo.processInfo.environment["SNAPSHOT_SCENE"] == "extra" {
+            let r = ImageRenderer(content: extraScene())
+            r.scale = 2
+            guard let cg = r.cgImage else { print("render failed"); return }
+            try? NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: output))
+            print("snapshot → \(output)")
+            return
+        }
         let store = ProjectsStore()
         store.projects = sampleProjects()
         let metrics = MetricsStore()
@@ -83,6 +173,35 @@ enum Snapshot {
                                      week: PlanLimit(usedPercent: 31, resetsAt: Date().addingTimeInterval(3.2 * 86400)),
                                      savedAt: Date().addingTimeInterval(-120))
 
+        // Made-up calendar
+        let calendar = CalendarStore(strava: strava)
+        do {
+            let cal = CalendarStore.calendar
+            let today = cal.startOfDay(for: Date())
+            func at(_ day: Int, _ h: Int, _ m: Int = 0) -> Date { cal.date(byAdding: .minute, value: h * 60 + m, to: cal.date(byAdding: .day, value: day, to: today)!)! }
+            func ev(_ src: CalSource, _ title: String, _ day: Int, _ h: Int, _ m: Int = 0, mins: Int = 60, allDay: Bool = false, color: Color? = nil, detail: String? = nil) -> CalEvent {
+                CalEvent(id: "\(src)\(title)\(day)", source: src, title: title, start: at(day, allDay ? 0 : h, allDay ? 0 : m),
+                         end: at(day, allDay ? 0 : h, (allDay ? 0 : m) + mins), allDay: allDay, color: color ?? src.color, detail: detail)
+            }
+            let holidays = LinkCalendar(name: L("Holidays", "Festivos"), url: "https://example.com/h.ics", color: "yellow")
+            let work = LinkCalendar(name: L("Work", "Trabajo"), url: "https://example.com/w.ics", color: "pink")
+            calendar.loadSample(links: [holidays, work], [
+                ev(.apple, L("Family dinner", "Cena familiar"), 0, 21, detail: L("Home", "Casa")),
+                ev(.timetree, L("Christmas", "Navidad"), 0, 0, allDay: true, color: Neon.pink, detail: L("Family", "Familia")),
+                ev(.strava, L("Easy run", "Rodaje suave"), 0, 9, 30, mins: 44, color: Neon.orange, detail: "8,2 km · 44 min"),
+                ev(.apple, L("Dentist", "Dentista"), 2, 10, detail: L("Personal", "Personal")),
+                ev(.timetree, L("Grandma's birthday", "Cumple abuela"), 3, 0, allDay: true, color: Neon.purple),
+                ev(.strava, L("Intervals 6×800", "Series 6×800"), -2, 19, mins: 52, detail: "10,4 km · 52 min"),
+                ev(.strava, L("Strength", "Fuerza"), -1, 18, mins: 50, color: Neon.blue, detail: "50 min"),
+                ev(.apple, L("Team meeting", "Reunión equipo"), -3, 11, detail: L("Work", "Trabajo")),
+                ev(.timetree, L("Padel", "Pádel"), 5, 19, color: Neon.green),
+                ev(.apple, L("New Year's Eve", "Nochevieja"), 6, 0, allDay: true),
+                ev(holidays.source, L("Christmas Day", "Navidad"), 0, 0, allDay: true, color: holidays.source.color),
+                ev(holidays.source, L("New Year's Day", "Año Nuevo"), 7, 0, allDay: true, color: holidays.source.color),
+                ev(work.source, L("Sprint review", "Revisión del sprint"), 4, 12, color: work.source.color, detail: L("Work", "Trabajo")),
+            ])
+        }
+
         let bg: NSImage? = wallpaper.flatMap { NSImage(contentsOfFile: $0) }
         let scene = ZStack(alignment: .topLeading) {
             if let bg { Image(nsImage: bg).resizable().aspectRatio(contentMode: .fill) } else { Color.black }
@@ -93,7 +212,7 @@ enum Snapshot {
                 WidgetView(store: metrics)
             }
             .padding(28)
-            VStack { Spacer(); HStack { Spacer(); ClaudeView(store: claude) } }.padding(28)
+            VStack { Spacer(); HStack(alignment: .bottom, spacing: 16) { Spacer(); CalendarView(store: calendar); ClaudeView(store: claude) } }.padding(28)
         }
         .frame(width: 1800, height: 1000)
         .clipped()

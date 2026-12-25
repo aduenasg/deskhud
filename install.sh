@@ -13,6 +13,10 @@
 #
 #  Widgets:   system (CPU, memory, disk, network) · projects (your projects folder)
 #             training (Strava) · claude (what's left of your Claude plan)
+#             calendar (Apple Calendar, TimeTree, Strava and any iCal link in one month)
+#             weather (now and the next days) · reminders (Apple Reminders) · focus (Pomodoro timer)
+#             clock (local time and other cities) · countdown (days left to your dates)
+#             notes (a quick note) · currency (live exchange rates) · habits (daily habit tracker)
 #  Languages: en (English) · es (Español)
 # ─────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
@@ -25,7 +29,7 @@ APP_DEST="$HOME/Applications/DeskHUD.app"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 SUPPORT="$HOME/Library/Application Support/DeskHUD"
 CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-ALL_IDS="system projects training claude"
+ALL_IDS="system projects training claude calendar weather reminders focus clock countdown notes currency habits"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
 # ── Arguments ────────────────────────────────────────────────────────────────
@@ -117,17 +121,47 @@ ok()   { printf '  \033[32m✓\033[0m %s\n' "$*"; }
 warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
 die()  { printf '\n  \033[31m✗ %s\033[0m\n\n' "$*" >&2; exit 1; }
 
+# ASCII banner: project name, what it does and the author.
+banner() {
+  local C=$'\033[38;5;45m' M=$'\033[38;5;205m' D=$'\033[2m' R=$'\033[0m'
+  printf '\n%s' "$C"
+  cat <<'ART'
+   ██████╗ ███████╗███████╗██╗  ██╗██╗  ██╗██╗   ██╗██████╗
+   ██╔══██╗██╔════╝██╔════╝██║ ██╔╝██║  ██║██║   ██║██╔══██╗
+   ██║  ██║█████╗  ███████╗█████╔╝ ███████║██║   ██║██║  ██║
+   ██║  ██║██╔══╝  ╚════██║██╔═██╗ ██╔══██║██║   ██║██║  ██║
+   ██████╔╝███████╗███████║██║  ██╗██║  ██║╚██████╔╝██████╔╝
+   ╚═════╝ ╚══════╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝ ╚═════╝
+ART
+  printf '%s' "$R"
+  printf '   %s%s%s\n'   "$M" "$(t 'Retro-futuristic widgets for your macOS desktop' 'Widgets retro-futuristas para tu escritorio macOS')" "$R"
+  printf '   %s%s%s\n'   "$D" "$(t 'They sit above the wallpaper, below your windows. Pick the ones you want.' 'Van sobre el fondo y bajo tus ventanas. Elige los que quieras.')" "$R"
+  printf '   %s%s%s\n\n' "$D" "$(t 'created by Amanda Dueñas Gandara' 'creado por Amanda Dueñas Gandara')" "$R"
+}
+
 label_for() {
   case "$1" in
     system)   t "System — CPU, memory, disk, network and battery" "Sistema — CPU, memoria, disco, red y batería" ;;
     projects) t "My apps — your projects, sorted by activity"     "Mis apps — tus proyectos, ordenados por actividad" ;;
     training) t "Training — your week, pace and km from Strava"   "Entrenos — semana, ritmo y kilómetros de Strava" ;;
     claude)   t "Claude — what's left of your plan (session and week)" "Claude — lo que te queda del plan (sesión y semana)" ;;
+    calendar) t "Calendar — Apple Calendar, TimeTree, Strava and your own calendars" "Calendario — Apple Calendar, TimeTree, Strava y tus propios calendarios" ;;
+    weather)   t "Weather — now, the next hours and the next 5 days" "Tiempo — ahora, las próximas horas y los próximos 5 días" ;;
+    reminders) t "Reminders — your pending Apple Reminders, tick them off" "Recordatorios — tus recordatorios pendientes, márcalos como hechos" ;;
+    focus)     t "Focus — Pomodoro timer and today's focus time" "Enfoque — temporizador Pomodoro y tu tiempo de concentración" ;;
+    clock)     t "Clock — your time and the time in other cities" "Reloj — tu hora y la de otras ciudades" ;;
+    countdown) t "Countdown — days left to the dates you add" "Cuenta atrás — días que faltan para tus fechas" ;;
+    notes)     t "Notes — a quick note on your desktop" "Notas — una nota rápida en tu escritorio" ;;
+    currency)  t "Currency — live exchange rates" "Divisas — tipos de cambio en vivo" ;;
+    habits)    t "Habits — tick off your daily habits" "Hábitos — marca tus hábitos diarios" ;;
   esac
 }
 short_for() {
   case "$1" in
-    system) t System Sistema ;; projects) t "My apps" "Mis apps" ;; training) t Training Entrenos ;; claude) echo Claude ;;
+    system) t System Sistema ;; projects) t "My apps" "Mis apps" ;; training) t Training Entrenos ;; claude) echo Claude ;; calendar) t Calendar Calendario ;;
+    weather) t Weather Tiempo ;; reminders) t Reminders Recordatorios ;; focus) t Focus Enfoque ;;
+    clock) t Clock Reloj ;; countdown) t Countdown "Cuenta atrás" ;;
+    notes) t Notes Notas ;; currency) t Currency Divisas ;; habits) t Habits Hábitos ;;
   esac
 }
 id_for() {  # from a dialog label back to the id
@@ -140,9 +174,7 @@ ask_tty() {  # $1 question, $2 default (y/n) → 0 if yes
   a="${a:-$2}"; case "$a" in y|Y|yes|s|S|si|sí) return 0 ;; *) return 1 ;; esac
 }
 
-echo
-bold "◢◤ DeskHUD · $(t installer instalador)"
-echo
+banner
 
 # ── Requirements ─────────────────────────────────────────────────────────────
 [ "$(uname)" = "Darwin" ] || die "$(t "DeskHUD only runs on macOS." "DeskHUD solo funciona en macOS.")"
@@ -323,9 +355,13 @@ ok "$(t "Running: it will start by itself every time you log in" "En marcha: arr
 echo
 bold "$(t "Done." "Listo.")"
 has training && info "• $(t "Training: press «Connect to Strava» in the widget and follow the 3 steps." "Entrenos: pulsa «Conectar con Strava» en el widget y sigue los 3 pasos.")"
+has weather && info "• $(t "Weather: click the pin to choose your city." "Tiempo: pulsa el alfiler para elegir tu ciudad.")"
+has reminders && info "• $(t "Reminders: click «Allow access» the first time; click a circle to tick a reminder off." "Recordatorios: pulsa «Permitir acceso» la primera vez; pulsa un círculo para marcar un recordatorio como hecho.")"
+has focus && info "• $(t "Focus: click the ring to start; right click to change the block length." "Enfoque: pulsa el anillo para empezar; clic derecho para cambiar la duración del bloque.")"
+has calendar && info "• $(t "Calendar: click a source at the top to connect it or show/hide it; click + to add any calendar from its iCal link." "Calendario: pulsa una fuente arriba para conectarla o mostrarla/ocultarla; pulsa + para añadir cualquier calendario con su enlace iCal.")"
 has projects && info "• $(t "My apps: if macOS asks for access to the folder, click Allow. Change the folder any time with the folder button or a right click." "Mis apps: si macOS pide acceso a la carpeta, pulsa Permitir. Cambia la carpeta cuando quieras con el botón de carpeta o con clic derecho.")"
 info "• $(t "Drag a widget to move it; drag any corner to resize it." "Arrastra un widget para moverlo; arrastra cualquier esquina para cambiar su tamaño.")"
-info "• $(t "Right click a widget: size, opacity, lock position." "Clic derecho en un widget: tamaño, opacidad, bloquear posición.")"
+info "• $(t "Right click a widget: size, opacity, lock position, or remove just that widget." "Clic derecho en un widget: tamaño, opacidad, bloquear posición o quitar solo ese widget.")"
 info "• $(t "To change widgets or language, run the installer again." "Para cambiar de widgets o de idioma, vuelve a ejecutar el instalador.")"
 info "• $(t "To remove everything:" "Para quitarlo todo:") \"$SUPPORT/uninstall.sh\""
 echo

@@ -31,6 +31,8 @@ final class StravaStore: ObservableObject {
     @Published var year: YearTotals?
     @Published var run = RunStats()
     @Published var updatedAt: Date?
+    /// Every activity downloaded (up to a year back), for the Calendar widget.
+    @Published private(set) var activities: [StravaActivity] = []
 
     private var creds: StravaCredentials?
     private var timer: Timer?
@@ -52,7 +54,12 @@ final class StravaStore: ObservableObject {
         return c
     }
 
+    private var started = false
+
+    /// Safe to call from several widgets: only the first call starts it.
     func start() {
+        guard !started else { return }
+        started = true
         creds = StravaCredentials.load()
         days = Self.emptyWeek()
         if creds?.refreshToken != nil {
@@ -122,7 +129,7 @@ final class StravaStore: ObservableObject {
         StravaCredentials.delete()
         creds = nil
         athleteName = nil
-        recent = []; year = nil; run = RunStats(); history = []; historyStart = nil; historyFetchedAt = nil; thisWeek = .init(); lastWeek = .init(); days = Self.emptyWeek()
+        recent = []; activities = []; year = nil; run = RunStats(); history = []; historyStart = nil; historyFetchedAt = nil; thisWeek = .init(); lastWeek = .init(); days = Self.emptyWeek()
         phase = .needsSetup
     }
 
@@ -158,6 +165,10 @@ final class StravaStore: ObservableObject {
                 year = YearTotals(history.filter { $0.date >= jan1 })
                 run = RunStats(history, historyStart: hs, cal: cal)
             }
+
+            let merged = historyStart != nil ? history : acts
+            let sorted = merged.sorted { $0.date < $1.date }
+            if sorted != activities { activities = sorted }
 
             let current = acts.filter { $0.date >= weekStart }
             let previous = acts.filter { $0.date >= lastWeekStart && $0.date < weekStart }

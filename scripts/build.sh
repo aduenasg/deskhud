@@ -26,6 +26,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSCalendarsUsageDescription</key><string>DeskHUD shows your Apple Calendar events in the Calendar widget.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>DeskHUD shows your Apple Calendar events in the Calendar widget.</string>
+  <key>NSRemindersUsageDescription</key><string>DeskHUD shows your pending reminders in the Reminders widget and lets you tick them off.</string>
+  <key>NSRemindersFullAccessUsageDescription</key><string>DeskHUD shows your pending reminders in the Reminders widget and lets you tick them off.</string>
 </dict>
 </plist>
 PLIST

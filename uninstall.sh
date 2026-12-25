@@ -31,8 +31,10 @@ fi
 if [ -d "$SUPPORT" ]; then
   a=""
   if [ "${1:-}" = "--all" ]; then a=y
-  elif [ -r /dev/tty ]; then read -r -p "  $(t "Also delete your Strava connection and saved data? [y/N]" "¿Borrar también la conexión con Strava y los datos guardados? [s/N]") " a </dev/tty || true; fi
-  case "$a" in y|Y|yes|s|S|si|sí) rm -rf "$SUPPORT"; echo "  ✓ $(t "Saved data deleted" "Datos guardados eliminados")" ;;
+  elif [ -r /dev/tty ]; then read -r -p "  $(t "Also delete your Strava and TimeTree connections and saved data? [y/N]" "¿Borrar también las conexiones con Strava y TimeTree y los datos guardados? [s/N]") " a </dev/tty || true; fi
+  case "$a" in y|Y|yes|s|S|si|sí) rm -rf "$SUPPORT"
+      while security delete-generic-password -s DeskHUD.timetree >/dev/null 2>&1; do :; done   # TimeTree password
+      echo "  ✓ $(t "Saved data deleted" "Datos guardados eliminados")" ;;
     *) rm -f "$SUPPORT/uninstall.sh"; rm -rf "$SUPPORT/scripts"; echo "  · $(t "Saved data kept in" "Datos guardados conservados en") $SUPPORT" ;; esac
 fi
 echo "  $(t "DeskHUD uninstalled." "DeskHUD desinstalado.")"
